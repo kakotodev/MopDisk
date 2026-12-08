@@ -22,6 +22,28 @@ public partial class MainWindow : Window
         Treemap.MouseMove += (_, e) => PositionHoverCard(e.GetPosition(Treemap));
         Treemap.ContextMenu = new ContextMenu();
         Treemap.ContextMenuOpening += OnTreemapContextMenuOpening;
+        _vm.TreeChanged += (_, _) => Treemap.Rebuild();
+        PreviewKeyDown += OnPreviewKeyDown;
+
+        // Chemin passé en argument (ex : relance en administrateur) : analyse immédiate.
+        var arg = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault();
+        if (!string.IsNullOrWhiteSpace(arg) && System.IO.Directory.Exists(arg))
+        {
+            _vm.RootPath = arg;
+            Loaded += (_, _) => _vm.ScanCommand.Execute(null);
+        }
+    }
+
+    private void OnCloseInfo(object sender, RoutedEventArgs e) => _vm.InfoText = null;
+
+    /// <summary>Suppr = corbeille, Maj+Suppr = suppression définitive (élément survolé).</summary>
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Delete || Keyboard.FocusedElement is TextBox) return;
+        if (Treemap.HoveredNode is not { } node) return;
+        var command = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? _vm.DeletePermanentlyCommand : _vm.DeleteCommand;
+        command.Execute(node);
+        e.Handled = true;
     }
 
     private void OnHoveredNodeChanged(object? sender, FsNode? node)
@@ -77,8 +99,10 @@ public partial class MainWindow : Window
             menu.Items.Add(MakeItem("Zoomer sur ce dossier", _vm.NavigateToCommand, node));
         else if (node.Parent is { } parent && parent != _vm.CurrentNode)
             menu.Items.Add(MakeItem("Zoomer sur le dossier parent", _vm.NavigateToCommand, parent));
-        menu.Items.Add(new Separator());
         menu.Items.Add(MakeItem("Copier le chemin", _vm.CopyPathCommand, node));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(MakeItem("🗑  Envoyer à la corbeille    Suppr", _vm.DeleteCommand, node));
+        menu.Items.Add(MakeItem("⚠  Supprimer définitivement…    Maj+Suppr", _vm.DeletePermanentlyCommand, node));
         HoverCard.Visibility = Visibility.Collapsed;
     }
 

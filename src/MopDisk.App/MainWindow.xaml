@@ -61,6 +61,12 @@
 
                 <!-- Boutons à droite -->
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                    <CheckBox Style="{StaticResource ToggleSwitch}" IsChecked="{Binding UseFastScan}"
+                              VerticalAlignment="Center" Margin="4,0,12,0" Content="Scan rapide"
+                              ToolTip="Lit directement la table MFT des disques NTFS (beaucoup plus rapide, droits administrateur requis). Sinon, scan classique." />
+                    <Button Content="🛡 Relancer en admin" Command="{Binding RestartAsAdminCommand}" Margin="0,0,8,0"
+                            ToolTip="Le scan rapide a besoin des droits administrateur"
+                            Visibility="{Binding ShowAdminHint, Converter={StaticResource BoolToVis}}" />
                     <Button Content="Parcourir…" Command="{Binding BrowseCommand}" Margin="0,0,8,0"
                             ToolTip="Choisir un dossier (Ctrl+O)" />
                     <Button Content="Analyser" Style="{StaticResource AccentButton}" MinWidth="100"
@@ -187,6 +193,18 @@
                                 Margin="0,14,0,0" />
                     </StackPanel>
                 </Border>
+            </Border>
+
+            <!-- Information (repli du scan rapide, suppression…) -->
+            <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
+                    Background="#F01E2025" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="12,8"
+                    Visibility="{Binding InfoText, Converter={StaticResource NullToCollapsed}}">
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="✕" Margin="10,0,0,0"
+                            Padding="6,2" Click="OnCloseInfo" ToolTip="Fermer" />
+                    <TextBlock Text="{Binding InfoText}" TextWrapping="Wrap" MaxWidth="640" VerticalAlignment="Center" />
+                </DockPanel>
             </Border>
 
             <!-- Message d'erreur -->

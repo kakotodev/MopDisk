@@ -16,7 +16,7 @@ public sealed class FsNode
     }
 
     /// <summary>Nom du fichier/dossier (pour la racine : le chemin complet).</summary>
-    public string Name { get; }
+    public string Name { get; internal set; }
 
     public bool IsDirectory { get; }
 
@@ -80,6 +80,8 @@ public sealed class FsNode
         child.Parent = this;
         _children.Add(child);
     }
+
+    internal bool RemoveChild(FsNode child) => _children?.Remove(child) ?? false;
 
     internal void SortChildrenBySize()
     {

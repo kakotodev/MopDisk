@@ -7,16 +7,24 @@ il scanne un disque ou un dossier et affiche son contenu sous forme de **treemap
 > *English: MopDisk is a Windows disk space analyzer (C# / .NET 10 / WPF) that shows
 > a folder tree as a nested, zoomable treemap. Build instructions below.*
 
-## Fonctionnalités (v0.1)
+## Fonctionnalités
 
-- Scan récursif **asynchrone, parallèle et annulable** (bouton Annuler ou `Échap`), avec progression en direct.
+- **Scan rapide (MFT)** : sur un disque NTFS et en administrateur, MopDisk lit directement la table MFT
+  au lieu de parcourir les dossiers un par un (bien plus rapide sur un gros disque).
+  Si ce n'est pas possible (pas admin, pas NTFS, lecteur réseau…), il bascule **automatiquement**
+  sur le scan classique et affiche pourquoi. Le bouton « 🛡 Relancer en admin » relance l'appli avec l'invite UAC.
+- Scan classique **asynchrone, parallèle et annulable** (bouton Annuler ou `Échap`), avec progression en direct.
 - Les dossiers inaccessibles (accès refusé) sont signalés au lieu de bloquer le scan.
 - Les liens symboliques / jonctions ne sont pas suivis (pas de boucles ni de doublons).
 - Treemap **squarifiée** imbriquée : chaque dossier a un bandeau avec son nom et sa taille.
 - Survol : carte d'infos (chemin, taille, % de la vue, nombre de fichiers).
 - **Double-clic** pour zoomer dans un dossier ; remonter avec `↑`, `Retour arrière`, `Alt+←`,
   le bouton « précédent » de la souris, ou le fil d'Ariane.
-- **Clic droit** : ouvrir dans l'Explorateur, zoomer, copier le chemin.
+- **Clic droit** : ouvrir dans l'Explorateur, zoomer, copier le chemin, supprimer.
+- **Suppression** : `Suppr` envoie l'élément survolé à la corbeille, `Maj+Suppr` le supprime définitivement
+  (avec un avertissement renforcé). Une confirmation est toujours demandée, et la treemap se met à jour sans rescanner.
+  Les emplacements critiques sont bloqués : racines de disque, `C:\Windows` et son contenu, Program Files,
+  ProgramData, dossiers de profil, fichiers système de la racine (`pagefile.sys`, `System Volume Information`…).
 - Raccourcis : `F5` analyser, `Ctrl+O` choisir un dossier.
 
 ## Prérequis
@@ -54,7 +62,9 @@ dotnet publish src/MopDisk.App -c Release -r win-x64 --self-contained -p:Publish
 ```
 src/
   MopDisk.Core/          Bibliothèque sans dépendance à l'UI (testable)
-    Scanning/            FsNode (arbre), IDiskScanner, DirectoryScanner
+    Scanning/            FsNode (arbre), IDiskScanner, DirectoryScanner, SmartScanner, FsTree
+    Scanning/Ntfs/       MftScanner (lecture brute de la MFT NTFS)
+    Cleanup/             DeletionGuard (chemins protégés)
     Treemap/             SquarifiedLayout (algorithme), TreemapBuilder (cellules imbriquées)
     Formatting/          SizeFormatter (Ko, Mo, Go…)
   MopDisk.App/           Application WPF (MVVM avec CommunityToolkit.Mvvm)
@@ -65,12 +75,17 @@ tests/
   MopDisk.Core.Tests/    Tests xUnit (scan, treemap, formatage)
 ```
 
-Le scan passe par l'interface `IDiskScanner` : un futur scanner NTFS (lecture directe de la MFT)
-pourra remplacer `DirectoryScanner` sans toucher à l'interface.
+Le scan passe par l'interface `IDiskScanner`. `SmartScanner` essaie `MftScanner` (lecture brute de la MFT)
+puis se replie sur `DirectoryScanner`. Différence connue : en mode MFT, un fichier à plusieurs liens physiques
+(ex : `C:\Windows\WinSxS`) n'est compté qu'une fois, ce qui est plus proche de l'espace réellement occupé.
+
+Le lecteur MFT est testé sur une vraie image NTFS (`tests/MopDisk.Core.Tests/Fixtures/ntfs-small.img.gz`,
+régénérable sous Linux avec `make-ntfs-fixture.sh`).
 
 ## Feuille de route
 
-- [ ] Scan ultra-rapide par lecture de la **MFT NTFS** (mode administrateur)
+- [x] Scan ultra-rapide par lecture de la **MFT NTFS** (mode administrateur)
+- [x] Suppression (corbeille / définitive) avec chemins protégés
 - [ ] Mise à jour en direct avec `FileSystemWatcher`
 - [ ] Filtres (extension, taille minimale) et couleurs par type de fichier
 - [ ] Suggestions de nettoyage (caches, fichiers temporaires, vieux installeurs, doublons)

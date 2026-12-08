@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using MopDisk.App.Services;
+using MopDisk.Core.Cleanup;
 using MopDisk.Core.Formatting;
 using MopDisk.Core.Scanning;
 
@@ -11,13 +12,15 @@ namespace MopDisk.App.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject
 {
-    private readonly IDiskScanner _scanner;
+    private readonly SmartScanner _scanner;
+    private readonly DeletionGuard _guard = DeletionGuard.ForCurrentSystem();
 
-    public MainViewModel() : this(new DirectoryScanner()) { }
+    public MainViewModel() : this(new SmartScanner()) { }
 
-    public MainViewModel(IDiskScanner scanner)
+    public MainViewModel(SmartScanner scanner)
     {
         _scanner = scanner;
+        IsAdmin = ShellService.IsAdministrator();
         RefreshDrives();
         RootPath = Drives.FirstOrDefault()?.Path ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     }
@@ -56,6 +59,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     private string? _errorText;
+
+    /// <summary>Utiliser la lecture de la MFT quand c'est possible.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowAdminHint))]
+    private bool _useFastScan = true;
+
+    [ObservableProperty]
+    private string? _infoText;
+
+    /// <summary>Moteur utilisé pour le dernier scan (affiché dans la barre d'état).</summary>
+    [ObservableProperty]
+    private string _engineText = string.Empty;
+
+    public bool IsAdmin { get; }
+
+    /// <summary>Le scan rapide est demandé mais impossible sans droits admin.</summary>
+    public bool ShowAdminHint => UseFastScan && !IsAdmin;
+
+    /// <summary>L'arbre a été modifié en place (suppression) : la vue doit se redessiner.</summary>
+    public event EventHandler? TreeChanged;
 
     public bool HasResult => ScanRoot is not null;
     public bool ShowWelcome => ScanRoot is null && !IsScanning;
@@ -105,6 +128,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (IsScanning) return;
         ErrorText = null;
+        InfoText = null;
+        _scanner.PreferMft = UseFastScan;
         IsScanning = true;
         ProgressText = "Démarrage…";
         HoverText = string.Empty;
@@ -115,6 +140,9 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var root = await _scanner.ScanAsync(RootPath.Trim(), progress, token);
+            EngineText = _scanner.LastEngine == ScanEngine.Mft ? "Scan rapide (MFT)" : "Scan classique";
+            if (_scanner.LastFallbackReason is { } reason)
+                InfoText = $"Scan rapide indisponible, scan classique utilisé : {reason}";
             ScanRoot = root;
             CurrentNode = root;
         }
@@ -163,6 +191,68 @@ public sealed partial class MainViewModel : ObservableObject
         if (node is not null) ShellService.CopyToClipboard(node.FullPath);
     }
 
+    [RelayCommand]
+    private void RestartAsAdmin()
+    {
+        if (ShellService.RestartAsAdministrator(RootPath))
+            System.Windows.Application.Current.Shutdown();
+    }
+
+    [RelayCommand]
+    private void Delete(FsNode? node) => DeleteNode(node, permanently: false);
+
+    [RelayCommand]
+    private void DeletePermanently(FsNode? node) => DeleteNode(node, permanently: true);
+
+    private void DeleteNode(FsNode? node, bool permanently)
+    {
+        if (node?.Parent is null || IsScanning) return; // la racine du scan ne se supprime pas d'ici
+        var path = node.FullPath;
+
+        if (_guard.GetBlockReason(path) is { } blocked)
+        {
+            ShellService.Warn($"Suppression bloquée pour protéger Windows.\n\n{blocked}");
+            return;
+        }
+
+        var what = node.IsDirectory
+            ? $"le dossier « {node.Name} »\n{SizeFormatter.Format(node.Size)} · {node.FileCount:N0} fichiers · {node.DirectoryCount:N0} sous-dossiers"
+            : $"le fichier « {node.Name} »\n{SizeFormatter.Format(node.Size)}";
+        var message = permanently
+            ? $"Supprimer DÉFINITIVEMENT {what} ?\n\n{path}\n\n⚠ Cette action est irréversible : rien ne passera par la corbeille."
+            : $"Envoyer à la corbeille {what} ?\n\n{path}";
+        if (!ShellService.Confirm(message, dangerous: permanently)) return;
+
+        ShellService.DeleteOutcome outcome;
+        var previousCursor = System.Windows.Input.Mouse.OverrideCursor;
+        System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
+        try
+        {
+            outcome = ShellService.Delete(path, permanently);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            ShellService.Error($"La suppression a échoué :\n{ex.Message}\n\nUne partie du contenu a peut-être déjà été supprimée : relancez l'analyse pour mettre à jour.");
+            return;
+        }
+        finally
+        {
+            System.Windows.Input.Mouse.OverrideCursor = previousCursor;
+        }
+
+        if (outcome == ShellService.DeleteOutcome.Cancelled) return;
+
+        var freed = node.Size;
+        var parent = node.Parent;
+        if (CurrentNode is not null && FsTree.IsSelfOrDescendantOf(CurrentNode, node)) CurrentNode = parent;
+        FsTree.Remove(node);
+        TreeChanged?.Invoke(this, EventArgs.Empty);
+        UpdateSummary();
+        InfoText = outcome == ShellService.DeleteOutcome.AlreadyGone
+            ? $"« {node.Name} » n'existait déjà plus : retiré de la vue."
+            : $"{SizeFormatter.Format(freed)} libérés ({(permanently ? "suppression définitive" : "envoyé à la corbeille")}).";
+    }
+
     public void SetHovered(FsNode? node)
     {
         HoverText = node is null ? string.Empty : $"{node.FullPath}   —   {SizeFormatter.Format(node.Size)}";
@@ -174,6 +264,7 @@ public sealed partial class MainViewModel : ObservableObject
         var text = $"{SizeFormatter.Format(n.Size)} · {n.FileCount:N0} fichiers · {n.DirectoryCount:N0} dossiers";
         var inaccessible = CountInaccessible(n);
         if (inaccessible > 0) text += $" · {inaccessible:N0} dossier(s) inaccessible(s)";
+        if (EngineText.Length > 0) text += $" · {EngineText}";
         SummaryText = text;
     }
 

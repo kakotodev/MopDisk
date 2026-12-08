@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MopDisk.App</RootNamespace>
+    <AssemblyName>MopDisk</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Permet de compiler le projet WPF depuis Linux/macOS (CI) -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MopDisk.Core\MopDisk.Core.csproj" />
+  </ItemGroup>
+
+</Project>

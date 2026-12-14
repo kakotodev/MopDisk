@@ -82,6 +82,21 @@ public class AiTests
     }
 
     [Fact]
+    public async Task Lists_chat_models_without_prefix_and_non_chat_models()
+    {
+        var handler = new FakeHandler(HttpStatusCode.OK,
+            """{"object":"list","data":[{"id":"models/gemini-b-flash"},{"id":"models/gemini-embedding-001"},{"id":"models/gemini-a-pro"},{"id":"models/imagen-4"}]}""");
+        var settings = new AiSettings { Enabled = true, Endpoint = "https://example.test/v1beta/openai/", Model = "m", ApiKey = "k" };
+        var client = new OpenAiCompatibleClient(new HttpClient(handler), settings);
+
+        var models = await client.ListModelsAsync();
+
+        Assert.Equal(["gemini-a-pro", "gemini-b-flash"], models);
+        Assert.Equal("https://example.test/v1beta/openai/models", handler.LastRequest!.RequestUri!.ToString());
+        Assert.Equal(HttpMethod.Get, handler.LastRequest.Method);
+    }
+
+    [Fact]
     public async Task Explainer_uses_cache_on_second_call()
     {
         var fake = new FakeClient("""{"titre":"T","explication":"E","suggestion":"S","securite":"garder"}""");

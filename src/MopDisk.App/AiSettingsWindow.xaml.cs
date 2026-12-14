@@ -42,6 +42,8 @@ public partial class AiSettingsWindow : Window
         if ((sender as Button)?.DataContext is not AiProviderPreset preset) return;
         EndpointBox.Text = preset.Endpoint;
         ModelBox.Text = preset.DefaultModel;
+        ModelList.ItemsSource = null;
+        ModelScroll.Visibility = Visibility.Collapsed;
         EnabledBox.IsChecked = true;
         UpdateKeyLink();
     }
@@ -88,6 +90,44 @@ public partial class AiSettingsWindow : Window
         {
             TestButton.IsEnabled = true;
         }
+    }
+
+    private async void OnLoadModels(object sender, RoutedEventArgs e)
+    {
+        var settings = ReadForm();
+        settings.Enabled = true;
+        settings.Model = "x"; // le modèle n'est pas nécessaire pour lister
+        if (!settings.IsUsable)
+        {
+            ShowResult("Renseignez d'abord l'adresse https et la clé API.", ok: false);
+            return;
+        }
+
+        LoadModelsButton.IsEnabled = false;
+        try
+        {
+            var models = await new OpenAiCompatibleClient(MainViewModel.Http, settings).ListModelsAsync();
+            ModelList.ItemsSource = models;
+            ModelScroll.Visibility = models.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowResult(models.Count > 0 ? $"{models.Count} modèles disponibles : cliquez pour choisir." : "Aucun modèle renvoyé par l'API.", ok: models.Count > 0);
+        }
+        catch (AiException ex)
+        {
+            ShowResult(ex.Message, ok: false);
+        }
+        catch (TaskCanceledException)
+        {
+            ShowResult("Pas de réponse (délai dépassé).", ok: false);
+        }
+        finally
+        {
+            LoadModelsButton.IsEnabled = true;
+        }
+    }
+
+    private void OnModelClick(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.DataContext is string model) ModelBox.Text = model;
     }
 
     private void OnClearCache(object sender, RoutedEventArgs e)

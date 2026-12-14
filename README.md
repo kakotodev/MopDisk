@@ -30,7 +30,7 @@ il scanne un disque ou un dossier et affiche son contenu sous forme de **treemap
   les dossiers connus : fichiers temporaires, caches de navigateur, `node_modules`, cache NuGet/npm, Windows Update,
   `Windows.old`, disques virtuels WSL/Docker, etc.
 - **À nettoyer ici** : liste des plus gros éléments nettoyables de la vue courante.
-- **Demander à l'IA** (optionnel) : pour un dossier inconnu, MopDisk interroge une IA via une API compatible OpenAI
+- **Demander à l'IA** (optionnel, bouton « ✨ Réglages IA » en haut à droite) : pour un dossier inconnu, MopDisk interroge une IA via une API compatible OpenAI
   (Google Gemini par défaut, qui propose une clé gratuite ; aussi OpenAI, Mistral ou Ollama en local).
   Seules des métadonnées sont envoyées (chemin avec le nom d'utilisateur masqué, tailles, dates, types et noms des
   plus gros éléments), jamais le contenu des fichiers. La clé API est chiffrée avec DPAPI et les réponses sont mises

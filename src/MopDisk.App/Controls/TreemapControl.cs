@@ -58,6 +58,9 @@ public sealed class TreemapControl : FrameworkElement
     /// <summary>Le nœud survolé a changé (null = aucun).</summary>
     public event EventHandler<FsNode?>? HoveredNodeChanged;
 
+    /// <summary>Clic simple sur une cellule.</summary>
+    public event EventHandler<FsNode>? NodeClicked;
+
     /// <summary>Double-clic sur une cellule.</summary>
     public event EventHandler<FsNode>? NodeActivated;
 
@@ -215,6 +218,10 @@ public sealed class TreemapControl : FrameworkElement
         {
             NodeActivated?.Invoke(this, _hovered.Node);
             e.Handled = true;
+        }
+        else if (e.ChangedButton == MouseButton.Left && e.ClickCount == 1 && _hovered is not null)
+        {
+            NodeClicked?.Invoke(this, _hovered.Node);
         }
     }
 

@@ -25,6 +25,16 @@ il scanne un disque ou un dossier et affiche son contenu sous forme de **treemap
   (avec un avertissement renforcé). Une confirmation est toujours demandée, et la treemap se met à jour sans rescanner.
   Les emplacements critiques sont bloqués : racines de disque, `C:\Windows` et son contenu, Program Files,
   ProgramData, dossiers de profil, fichiers système de la racine (`pagefile.sys`, `System Volume Information`…).
+- **Panneau « Explication »** (à droite) : cliquez sur un élément (ou clic droit › Expliquer) pour savoir ce que c'est
+  et s'il peut être supprimé (✓ Supprimable, ⚠ À vérifier, ■ À garder). Environ 35 règles intégrées reconnaissent
+  les dossiers connus : fichiers temporaires, caches de navigateur, `node_modules`, cache NuGet/npm, Windows Update,
+  `Windows.old`, disques virtuels WSL/Docker, etc.
+- **À nettoyer ici** : liste des plus gros éléments nettoyables de la vue courante.
+- **Demander à l'IA** (optionnel) : pour un dossier inconnu, MopDisk interroge une IA via une API compatible OpenAI
+  (Google Gemini par défaut, qui propose une clé gratuite ; aussi OpenAI, Mistral ou Ollama en local).
+  Seules des métadonnées sont envoyées (chemin avec le nom d'utilisateur masqué, tailles, dates, types et noms des
+  plus gros éléments), jamais le contenu des fichiers. La clé API est chiffrée avec DPAPI et les réponses sont mises
+  en cache dans `%LocalAppData%\MopDisk`. L'IA ne supprime jamais rien : elle donne un avis.
 - Raccourcis : `F5` analyser, `Ctrl+O` choisir un dossier.
 
 ## Prérequis
@@ -65,6 +75,8 @@ src/
     Scanning/            FsNode (arbre), IDiskScanner, DirectoryScanner, SmartScanner, FsTree
     Scanning/Ntfs/       MftScanner (lecture brute de la MFT NTFS)
     Cleanup/             DeletionGuard (chemins protégés)
+    Insights/            InsightEngine + BuiltInRules (explications par règles), NodeProfile (résumé d'un dossier)
+    Ai/                  OpenAiCompatibleClient, AiPromptBuilder (anonymisation), AiFolderExplainer, cache
     Treemap/             SquarifiedLayout (algorithme), TreemapBuilder (cellules imbriquées)
     Formatting/          SizeFormatter (Ko, Mo, Go…)
   MopDisk.App/           Application WPF (MVVM avec CommunityToolkit.Mvvm)
@@ -88,8 +100,10 @@ régénérable sous Linux avec `make-ntfs-fixture.sh`).
 - [x] Suppression (corbeille / définitive) avec chemins protégés
 - [ ] Mise à jour en direct avec `FileSystemWatcher`
 - [ ] Filtres (extension, taille minimale) et couleurs par type de fichier
-- [ ] Suggestions de nettoyage (caches, fichiers temporaires, vieux installeurs, doublons)
-- [ ] IA locale optionnelle (LLamaSharp / ONNX Runtime GenAI / Ollama) pour expliquer un dossier inconnu
+- [x] Suggestions de nettoyage par règles (caches, fichiers temporaires, dépendances de dev…)
+- [x] Explication d'un dossier inconnu par une IA en ligne (API compatible OpenAI, Gemini par défaut)
+- [ ] Doublons et vieux installeurs
+- [ ] IA 100 % locale intégrée (LLamaSharp), en plus d'Ollama
 - [ ] Historique et comparaison entre deux scans
 - [ ] Réduction de la mémoire pour les très gros disques (plusieurs millions de fichiers)
 

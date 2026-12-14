@@ -28,6 +28,20 @@ public static class ShellService
         }
     }
 
+    /// <summary>Ouvre une adresse https dans le navigateur par défaut.</summary>
+    public static void OpenUrl(string url)
+    {
+        if (!url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            Error($"Impossible d'ouvrir le navigateur :\n{ex.Message}");
+        }
+    }
+
     public static void CopyToClipboard(string text)
     {
         try { Clipboard.SetText(text); }

@@ -3,9 +3,12 @@ using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using System.Net.Http;
 using MopDisk.App.Services;
+using MopDisk.Core.Ai;
 using MopDisk.Core.Cleanup;
 using MopDisk.Core.Formatting;
+using MopDisk.Core.Insights;
 using MopDisk.Core.Scanning;
 
 namespace MopDisk.App.ViewModels;
@@ -14,6 +17,13 @@ public sealed partial class MainViewModel : ObservableObject
 {
     private readonly SmartScanner _scanner;
     private readonly DeletionGuard _guard = DeletionGuard.ForCurrentSystem();
+    private readonly InsightEngine _insights = new();
+    private readonly AiAnswerCache _aiCache = new(AiSettingsStore.CachePath);
+    private AiSettings _aiSettings = AiSettingsStore.Load();
+    private CancellationTokenSource? _aiCts;
+
+    /// <summary>Partagé par toute l'application (une seule instance recommandée).</summary>
+    public static HttpClient Http { get; } = new() { Timeout = TimeSpan.FromSeconds(60) };
 
     public MainViewModel() : this(new SmartScanner()) { }
 
@@ -86,9 +96,156 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnCurrentNodeChanged(FsNode? value)
     {
         Breadcrumb.Clear();
+        SelectedNode = value;
+        RefreshSuggestions();
         if (value is null) return;
         foreach (var n in value.PathFromRoot()) Breadcrumb.Add(n);
         UpdateSummary();
+    }
+
+    // ───────────── Explications (règles + IA) ─────────────
+
+    /// <summary>Éléments reconnus comme nettoyables dans la vue courante.</summary>
+    public ObservableCollection<InsightItem> Suggestions { get; } = [];
+
+    public bool HasSuggestions => Suggestions.Count > 0;
+
+    /// <summary>Élément expliqué dans le panneau de droite.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SelectedTitle), nameof(SelectedDetails))]
+    [NotifyCanExecuteChangedFor(nameof(AskAiCommand))]
+    private FsNode? _selectedNode;
+
+    /// <summary>Explication par les règles (null si l'élément n'est pas reconnu).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnknownHint))]
+    private InsightItem? _selectedInsight;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowUnknownHint))]
+    private InsightItem? _aiInsight;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AskAiCommand))]
+    private bool _isAskingAi;
+
+    [ObservableProperty]
+    private string? _aiError;
+
+    public string SelectedTitle => SelectedNode is null ? string.Empty : (SelectedNode.IsDirectory ? "📁 " : "📄 ") + SelectedNode.Name;
+
+    public string SelectedDetails => SelectedNode switch
+    {
+        null => string.Empty,
+        { IsDirectory: true } n => $"{SizeFormatter.Format(n.Size)} · {n.FileCount:N0} fichiers · {n.DirectoryCount:N0} dossiers",
+        var n => SizeFormatter.Format(n.Size),
+    };
+
+    /// <summary>Ni règle ni réponse de l'IA pour l'élément sélectionné.</summary>
+    public bool ShowUnknownHint => SelectedInsight is null && AiInsight is null;
+
+    public bool IsAiConfigured => _aiSettings.IsUsable;
+
+    public string AskAiLabel => IsAiConfigured ? $"✨ Demander à l'IA ({ProviderName(_aiSettings)})" : "✨ Configurer l'IA…";
+
+    private static string ProviderName(AiSettings s) =>
+        AiSettings.Presets.FirstOrDefault(p => string.Equals(p.Endpoint, s.Endpoint, StringComparison.OrdinalIgnoreCase))?.Name
+        ?? (Uri.TryCreate(s.Endpoint, UriKind.Absolute, out var u) ? u.Host : "API");
+
+    partial void OnSelectedNodeChanged(FsNode? value)
+    {
+        _aiCts?.Cancel();
+        AiError = null;
+        var rule = value is null ? null : _insights.Explain(value);
+        SelectedInsight = rule is null ? null : new InsightItem(rule);
+        var cached = value is not null && IsAiConfigured ? CreateExplainer().TryGetCached(value, rule) : null;
+        AiInsight = cached is null ? null : new InsightItem(cached);
+    }
+
+    /// <summary>Résumé court pour la carte de survol.</summary>
+    public string? QuickInsight(FsNode node) =>
+        _insights.Explain(node) is { } i ? $"{new InsightItem(i).SafetyLabel} · {i.Title}" : null;
+
+    private void RefreshSuggestions()
+    {
+        Suggestions.Clear();
+        if (CurrentNode is { } n)
+        {
+            var minSize = Math.Clamp(n.Size / 200, 1L * 1024 * 1024, 50L * 1024 * 1024);
+            foreach (var s in _insights.FindSuggestions(n, minSize)) Suggestions.Add(new InsightItem(s));
+        }
+        OnPropertyChanged(nameof(HasSuggestions));
+    }
+
+    private AiFolderExplainer CreateExplainer() =>
+        new(new OpenAiCompatibleClient(Http, _aiSettings.Clone()), _aiCache, _aiSettings.Model);
+
+    [RelayCommand]
+    private void Explain(FsNode? node)
+    {
+        if (node is not null) SelectedNode = node;
+    }
+
+    private bool CanAskAi() => SelectedNode is not null && !IsAskingAi;
+
+    [RelayCommand(CanExecute = nameof(CanAskAi))]
+    private async Task AskAiAsync()
+    {
+        if (!IsAiConfigured)
+        {
+            OpenAiSettings();
+            if (!IsAiConfigured) return;
+        }
+        if (SelectedNode is not { } node) return;
+
+        _aiCts?.Cancel();
+        var cts = _aiCts = new CancellationTokenSource();
+        IsAskingAi = true;
+        AiError = null;
+        try
+        {
+            var insight = await CreateExplainer().ExplainAsync(node, SelectedInsight?.Insight, cts.Token);
+            if (ReferenceEquals(node, SelectedNode)) AiInsight = new InsightItem(insight);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+            // Sélection changée pendant la requête.
+        }
+        catch (OperationCanceledException)
+        {
+            AiError = "L'IA met trop de temps à répondre. Réessayez.";
+        }
+        catch (AiException ex)
+        {
+            AiError = ex.Message;
+        }
+        finally
+        {
+            if (ReferenceEquals(_aiCts, cts)) IsAskingAi = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenAiSettings()
+    {
+        var window = new AiSettingsWindow(_aiSettings.Clone(), _aiCache)
+        {
+            Owner = System.Windows.Application.Current.MainWindow,
+        };
+        if (window.ShowDialog() != true) return;
+
+        _aiSettings = window.Settings;
+        try
+        {
+            AiSettingsStore.Save(_aiSettings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = $"Réglages non enregistrés : {ex.Message}";
+        }
+        OnPropertyChanged(nameof(IsAiConfigured));
+        OnPropertyChanged(nameof(AskAiLabel));
+        OnSelectedNodeChanged(SelectedNode); // réaffiche une éventuelle réponse en cache
     }
 
     [RelayCommand]
@@ -246,6 +403,8 @@ public sealed partial class MainViewModel : ObservableObject
         var parent = node.Parent;
         if (CurrentNode is not null && FsTree.IsSelfOrDescendantOf(CurrentNode, node)) CurrentNode = parent;
         FsTree.Remove(node);
+        if (SelectedNode is not null && FsTree.IsSelfOrDescendantOf(SelectedNode, node)) SelectedNode = CurrentNode;
+        RefreshSuggestions();
         TreeChanged?.Invoke(this, EventArgs.Empty);
         UpdateSummary();
         InfoText = outcome == ShellService.DeleteOutcome.AlreadyGone

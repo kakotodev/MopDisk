@@ -18,6 +18,7 @@ public partial class MainWindow : Window
 
         Treemap.HoveredNodeChanged += OnHoveredNodeChanged;
         Treemap.NodeActivated += (_, node) => _vm.NavigateToCommand.Execute(node);
+        Treemap.NodeClicked += (_, node) => _vm.ExplainCommand.Execute(node);
         Treemap.BackRequested += (_, _) => _vm.GoUpCommand.Execute(null);
         Treemap.MouseMove += (_, e) => PositionHoverCard(e.GetPosition(Treemap));
         Treemap.ContextMenu = new ContextMenu();
@@ -61,6 +62,7 @@ public partial class MainWindow : Window
         if (node.IsDirectory) details += $"\n{node.FileCount:N0} fichiers · {node.DirectoryCount:N0} dossiers";
         if (node.IsInaccessible) details += "\n⚠ Accès refusé : contenu non compté";
         if (node.IsReparsePoint) details += "\n↪ Lien / jonction : non parcouru";
+        if (_vm.QuickInsight(node) is { } insight) details += $"\n{insight}";
         HoverDetails.Text = details;
         HoverPath.Text = node.FullPath;
         HoverCard.Visibility = Visibility.Visible;
@@ -94,6 +96,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        menu.Items.Add(MakeItem("💡 Expliquer", _vm.ExplainCommand, node));
         menu.Items.Add(MakeItem("Ouvrir dans l'Explorateur", _vm.OpenInExplorerCommand, node));
         if (node.IsDirectory && node.HasChildren)
             menu.Items.Add(MakeItem("Zoomer sur ce dossier", _vm.NavigateToCommand, node));

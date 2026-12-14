@@ -120,6 +120,10 @@
 
         <!-- ───────────── Zone centrale ───────────── -->
         <Grid Grid.Row="2" Margin="10,0,10,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
             <!-- Treemap -->
             <controls:TreemapControl x:Name="Treemap" Root="{Binding CurrentNode}"
@@ -142,8 +146,97 @@
                 </Border>
             </Canvas>
 
+            <!-- ───────────── Panneau « Explication » ───────────── -->
+            <Border Grid.Column="1" Width="340" Margin="8,0,0,0" CornerRadius="8" Padding="16,14"
+                    Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    Visibility="{Binding HasResult, Converter={StaticResource BoolToVis}}">
+                <Border.Resources>
+                    <!-- Bloc d'explication (règle ou IA) -->
+                    <DataTemplate x:Key="InsightTemplate" DataType="{x:Type vm:InsightItem}">
+                        <StackPanel>
+                            <Border HorizontalAlignment="Left" CornerRadius="4" Padding="7,2" Margin="0,0,0,6"
+                                    BorderThickness="1" BorderBrush="{Binding SafetyColor}">
+                                <TextBlock Text="{Binding SafetyLabel}" Foreground="{Binding SafetyColor}" FontSize="12" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding InheritedText}" Foreground="{StaticResource SubtleTextBrush}" FontSize="12"
+                                       Visibility="{Binding InheritedText, Converter={StaticResource NullToCollapsed}}" />
+                            <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            <TextBlock TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{StaticResource SubtleTextBrush}"
+                                       Visibility="{Binding HasSuggestion, Converter={StaticResource BoolToVis}}">
+                                <Run Text="→ " /><Run Text="{Binding Suggestion, Mode=OneWay}" />
+                            </TextBlock>
+                        </StackPanel>
+                    </DataTemplate>
+                </Border.Resources>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <TextBlock Text="EXPLICATION" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" />
+                        <TextBlock Text="{Binding SelectedTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedNode.FullPath}" />
+                        <TextBlock Text="{Binding SelectedDetails}" Foreground="{StaticResource SubtleTextBrush}" FontSize="12" Margin="0,2,0,12" />
+
+                        <ContentControl Content="{Binding SelectedInsight}" ContentTemplate="{StaticResource InsightTemplate}"
+                                        Visibility="{Binding SelectedInsight, Converter={StaticResource NullToCollapsed}}" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource SubtleTextBrush}"
+                                   Text="MopDisk ne reconnaît pas cet élément. Demandez à l'IA ce que c'est."
+                                   Visibility="{Binding ShowUnknownHint, Converter={StaticResource BoolToVis}}" />
+
+                        <!-- IA -->
+                        <Button Content="{Binding AskAiLabel}" Command="{Binding AskAiCommand}" Margin="0,14,0,0"
+                                HorizontalAlignment="Stretch"
+                                Visibility="{Binding IsAskingAi, Converter={StaticResource InvBoolToVis}}" />
+                        <StackPanel Visibility="{Binding IsAskingAi, Converter={StaticResource BoolToVis}}" Margin="0,14,0,0">
+                            <TextBlock Text="L'IA réfléchit…" Foreground="{StaticResource SubtleTextBrush}" />
+                            <ProgressBar IsIndeterminate="True" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding AiError}" TextWrapping="Wrap" Foreground="{StaticResource DangerBrush}" Margin="0,8,0,0"
+                                   Visibility="{Binding AiError, Converter={StaticResource NullToCollapsed}}" />
+                        <Border Margin="0,12,0,0" Padding="12,10" CornerRadius="6" BorderThickness="1"
+                                BorderBrush="{StaticResource AccentBrush}" Background="{StaticResource SurfaceHighBrush}"
+                                Visibility="{Binding AiInsight, Converter={StaticResource NullToCollapsed}}">
+                            <StackPanel>
+                                <TextBlock Text="✨ Avis de l'IA (peut se tromper)" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{StaticResource AccentBrush}" Margin="0,0,0,6" />
+                                <ContentControl Content="{Binding AiInsight}" ContentTemplate="{StaticResource InsightTemplate}" />
+                            </StackPanel>
+                        </Border>
+                        <Button Style="{StaticResource FlatButton}" Content="Réglages de l'IA…" Command="{Binding OpenAiSettingsCommand}"
+                                HorizontalAlignment="Left" Margin="0,6,0,0" FontSize="12" />
+
+                        <!-- Suggestions -->
+                        <Separator Margin="0,14" />
+                        <TextBlock Text="À NETTOYER ICI" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource SubtleTextBrush}" />
+                        <TextBlock Text="Rien de connu à nettoyer dans cette vue." Foreground="{StaticResource SubtleTextBrush}"
+                                   Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding HasSuggestions, Converter={StaticResource InvBoolToVis}}" />
+                        <ItemsControl ItemsSource="{Binding Suggestions}" Margin="0,6,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:InsightItem}">
+                                    <Button Style="{StaticResource FlatButton}" HorizontalContentAlignment="Stretch" Padding="8,6" Margin="0,0,0,2"
+                                            Command="{Binding DataContext.ExplainCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                            CommandParameter="{Binding Node}" ToolTip="{Binding Node.FullPath}">
+                                        <DockPanel Width="280">
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" FontWeight="SemiBold" Margin="8,0,0,0" />
+                                            <Border DockPanel.Dock="Left" Width="8" Height="8" CornerRadius="4" Margin="0,0,8,0"
+                                                    Background="{Binding SafetyColor}" VerticalAlignment="Center" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Name}" FontSize="11" Foreground="{StaticResource SubtleTextBrush}"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
             <!-- Écran d'accueil : choix du disque -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
+            <ScrollViewer Grid.ColumnSpan="2" VerticalScrollBarVisibility="Auto"
                           Visibility="{Binding ShowWelcome, Converter={StaticResource BoolToVis}}">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20,40" MaxWidth="900">
                     <TextBlock Text="Où est passé mon espace disque ?" FontSize="26" FontWeight="SemiBold"
@@ -179,7 +272,7 @@
             </ScrollViewer>
 
             <!-- Analyse en cours -->
-            <Border Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}"
+            <Border Grid.ColumnSpan="2" Visibility="{Binding IsScanning, Converter={StaticResource BoolToVis}}"
                     Background="#B0131417">
                 <Border HorizontalAlignment="Center" VerticalAlignment="Center" Width="520"
                         Background="{StaticResource SurfaceBrush}" BorderBrush="{StaticResource BorderBrush}"
@@ -196,7 +289,7 @@
             </Border>
 
             <!-- Information (repli du scan rapide, suppression…) -->
-            <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
+            <Border Grid.ColumnSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,12"
                     Background="#F01E2025" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1"
                     CornerRadius="6" Padding="12,8"
                     Visibility="{Binding InfoText, Converter={StaticResource NullToCollapsed}}">
@@ -208,7 +301,7 @@
             </Border>
 
             <!-- Message d'erreur -->
-            <Border VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
+            <Border Grid.ColumnSpan="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,12,0,0"
                     Background="#33F26D7D" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
                     CornerRadius="6" Padding="12,8"
                     Visibility="{Binding ErrorText, Converter={StaticResource NullToCollapsed}}">

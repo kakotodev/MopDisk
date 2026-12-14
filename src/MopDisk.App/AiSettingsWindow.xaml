@@ -31,7 +31,29 @@
         <TextBox x:Name="EndpointBox" />
 
         <TextBlock Text="Modèle" FontWeight="SemiBold" Margin="0,12,0,6" />
-        <TextBox x:Name="ModelBox" />
+        <DockPanel>
+            <Button x:Name="LoadModelsButton" DockPanel.Dock="Right" Content="Voir les modèles" Margin="8,0,0,0"
+                    Click="OnLoadModels" ToolTip="Demande à l'API la liste des modèles disponibles avec votre clé" />
+            <TextBox x:Name="ModelBox" ToolTip="Nom exact du modèle, ex : gemini-3.8-flash" />
+        </DockPanel>
+        <TextBlock Text="Cliquez sur « Voir les modèles » puis choisissez-en un, ou tapez son nom."
+                   Foreground="{StaticResource SubtleTextBrush}" FontSize="12" Margin="0,4,0,0" />
+        <ScrollViewer x:Name="ModelScroll" MaxHeight="150" Margin="0,6,0,0" VerticalScrollBarVisibility="Auto"
+                      Visibility="Collapsed">
+            <ItemsControl x:Name="ModelList">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding}" Style="{StaticResource FlatButton}" FontSize="12" Padding="8,3"
+                                Margin="0,0,4,4" Click="OnModelClick" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
 
         <DockPanel Margin="0,12,0,6">
             <TextBlock x:Name="KeyLink" DockPanel.Dock="Right" VerticalAlignment="Bottom">

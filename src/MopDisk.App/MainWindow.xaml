@@ -67,6 +67,8 @@
                     <Button Content="🛡 Relancer en admin" Command="{Binding RestartAsAdminCommand}" Margin="0,0,8,0"
                             ToolTip="Le scan rapide a besoin des droits administrateur"
                             Visibility="{Binding ShowAdminHint, Converter={StaticResource BoolToVis}}" />
+                    <Button Content="✨ Réglages IA" Command="{Binding OpenAiSettingsCommand}" Margin="0,0,8,0"
+                            ToolTip="Configurer l'IA qui explique les dossiers (Gemini, OpenAI, Mistral, Ollama)" />
                     <Button Content="Parcourir…" Command="{Binding BrowseCommand}" Margin="0,0,8,0"
                             ToolTip="Choisir un dossier (Ctrl+O)" />
                     <Button Content="Analyser" Style="{StaticResource AccentButton}" MinWidth="100"

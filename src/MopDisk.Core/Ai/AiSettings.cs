@@ -8,7 +8,7 @@ public sealed class AiSettings
 {
     public static IReadOnlyList<AiProviderPreset> Presets { get; } =
     [
-        new("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.8-flash", true,
+        new("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-3.5-flash", true,
             "https://aistudio.google.com/apikey"),
         new("OpenAI", "https://api.openai.com/v1/", "gpt-5-mini", true, "https://platform.openai.com/api-keys"),
         new("Mistral", "https://api.mistral.ai/v1/", "mistral-small-latest", true, "https://console.mistral.ai/api-keys"),

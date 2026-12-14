@@ -34,7 +34,7 @@
         <DockPanel>
             <Button x:Name="LoadModelsButton" DockPanel.Dock="Right" Content="Voir les modèles" Margin="8,0,0,0"
                     Click="OnLoadModels" ToolTip="Demande à l'API la liste des modèles disponibles avec votre clé" />
-            <TextBox x:Name="ModelBox" ToolTip="Nom exact du modèle, ex : gemini-3.8-flash" />
+            <TextBox x:Name="ModelBox" ToolTip="Nom exact du modèle, ex : gemini-3.5-flash" />
         </DockPanel>
         <TextBlock Text="Cliquez sur « Voir les modèles » puis choisissez-en un, ou tapez son nom."
                    Foreground="{StaticResource SubtleTextBrush}" FontSize="12" Margin="0,4,0,0" />
